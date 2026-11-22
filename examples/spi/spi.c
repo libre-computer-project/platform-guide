@@ -31,9 +31,18 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	uint32_t speed = argc > 2 ? strtoul(argv[2], NULL, 0) : 1000000;
-	uint8_t mode = SPI_MODE_0, bits = 8;
-	if (ioctl(fd, SPI_IOC_WR_MODE, &mode) < 0 || ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, &bits) < 0 ||
-	    ioctl(fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed) < 0) {
+	uint8_t bits = 8;
+	/* SPI mode 0: clear only the clock polarity and phase bits, keeping the
+	   rest (a chip select that is active high, 3-wire, ...) as the device
+	   tree set it; the old mode goes back on exit. The speed is per transfer,
+	   so the device's own maximum is left alone. */
+	uint32_t old_mode = 0, mode;
+	if (ioctl(fd, SPI_IOC_RD_MODE32, &old_mode) < 0) {
+		perror("SPI_IOC_RD_MODE32");
+		return 1;
+	}
+	mode = old_mode & ~(SPI_CPOL | SPI_CPHA);
+	if (ioctl(fd, SPI_IOC_WR_MODE32, &mode) < 0 || ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, &bits) < 0) {
 		perror("spidev setup");
 		return 1;
 	}
@@ -49,7 +58,9 @@ int main(int argc, char **argv)
 		.tx_buf = (unsigned long)tx, .rx_buf = (unsigned long)rx,
 		.len = n, .speed_hz = speed, .bits_per_word = bits,
 	};
-	if (ioctl(fd, SPI_IOC_MESSAGE(1), &xfer) < 0) {
+	int rc = ioctl(fd, SPI_IOC_MESSAGE(1), &xfer);
+	ioctl(fd, SPI_IOC_WR_MODE32, &old_mode);  /* the device's mode as we found it */
+	if (rc < 0) {
 		perror("SPI_IOC_MESSAGE");
 		return 1;
 	}

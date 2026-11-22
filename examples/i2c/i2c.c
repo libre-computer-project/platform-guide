@@ -73,28 +73,38 @@ int main(int argc, char **argv)
 		fprintf(stderr, "%s needs an address and a register\n", argv[1]);
 		return 2;
 	}
-	int addr = strtol(argv[3], NULL, 0);
-	unsigned char reg = strtoul(argv[4], NULL, 0);
+	long addr = strtol(argv[3], NULL, 0);
+	unsigned long reg_l = strtoul(argv[4], NULL, 0);
+	if (addr < 0x03 || addr > 0x77 || reg_l > 0xff) {  /* 7-bit addresses, 8-bit registers */
+		fprintf(stderr, "address must be 0x03-0x77 and register 0x00-0xff\n");
+		return 2;
+	}
+	unsigned char reg = reg_l;
 	if (ioctl(fd, I2C_SLAVE, addr) < 0) {
-		fprintf(stderr, "address 0x%02x: %s\n", addr, strerror(errno));
+		fprintf(stderr, "address 0x%02lx: %s\n", addr, strerror(errno));
 		return 1;
 	}
 	union i2c_smbus_data d;
 	if (!strcmp(argv[1], "read")) {
 		if (smbus(fd, I2C_SMBUS_READ, reg, I2C_SMBUS_BYTE_DATA, &d) < 0) {
-			fprintf(stderr, "read 0x%02x reg 0x%02x: %s\n", addr, reg, strerror(errno));
+			fprintf(stderr, "read 0x%02lx reg 0x%02x: %s\n", addr, reg, strerror(errno));
 			return 1;
 		}
-		printf("0x%02x reg 0x%02x = 0x%02x\n", addr, reg, d.byte);
+		printf("0x%02lx reg 0x%02x = 0x%02x\n", addr, reg, d.byte);
 		return 0;
 	}
 	if (!strcmp(argv[1], "write") && argc >= 6) {
-		d.byte = strtoul(argv[5], NULL, 0);
+		unsigned long v = strtoul(argv[5], NULL, 0);
+		if (v > 0xff) {
+			fprintf(stderr, "value must be 0x00-0xff\n");
+			return 2;
+		}
+		d.byte = v;
 		if (smbus(fd, I2C_SMBUS_WRITE, reg, I2C_SMBUS_BYTE_DATA, &d) < 0) {
-			fprintf(stderr, "write 0x%02x reg 0x%02x: %s\n", addr, reg, strerror(errno));
+			fprintf(stderr, "write 0x%02lx reg 0x%02x: %s\n", addr, reg, strerror(errno));
 			return 1;
 		}
-		printf("0x%02x reg 0x%02x <- 0x%02x\n", addr, reg, d.byte);
+		printf("0x%02lx reg 0x%02x <- 0x%02x\n", addr, reg, d.byte);
 		return 0;
 	}
 	fprintf(stderr, "unknown command %s\n", argv[1]);

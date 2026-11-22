@@ -2,7 +2,8 @@
 /*
  * uart: open a serial port raw at a given baud rate (termios), send a line
  * and print whatever comes back within a second. With TX wired to RX it is
- * a loopback test.
+ * a loopback test. The port's settings are put back on exit. Not on the
+ * serial console a login is running on: it would read the console's input.
  *
  *   uart /dev/ttyAMLn [baud] [text]
  *
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -47,17 +49,21 @@ int main(int argc, char **argv)
 		fprintf(stderr, "unsupported baud %ld\n", b);
 		return 2;
 	}
-	int fd = open(argv[1], O_RDWR | O_NOCTTY | O_CLOEXEC);
+	int fd = open(argv[1], O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0) {
 		perror(argv[1]);
 		return 1;
 	}
-	struct termios t;
-	if (tcgetattr(fd, &t) < 0) {
+	if (ioctl(fd, TIOCEXCL) < 0)  /* nobody else opens it while we have it */
+		perror("TIOCEXCL");
+	struct termios saved, t;
+	if (tcgetattr(fd, &saved) < 0) {
 		perror("tcgetattr");
 		return 1;
 	}
-	cfmakeraw(&t);  /* 8N1, no echo, no line editing */
+	t = saved;
+	cfmakeraw(&t);  /* no echo, no line editing */
+	t.c_cflag &= ~(CRTSCTS | CSTOPB);  /* 8N1, no hardware flow control */
 	t.c_cflag |= CLOCAL | CREAD;
 	cfsetispeed(&t, sp);
 	cfsetospeed(&t, sp);
@@ -68,12 +74,15 @@ int main(int argc, char **argv)
 	tcflush(fd, TCIOFLUSH);
 
 	const char *msg = argc > 3 ? argv[3] : "hello from platform-guide\r\n";
-	if (write(fd, msg, strlen(msg)) != (ssize_t)strlen(msg)) {
-		perror("write");
-		return 1;
+	size_t len = strlen(msg), sent = 0;
+	struct pollfd w = { .fd = fd, .events = POLLOUT };
+	while (sent < len && poll(&w, 1, 1000) > 0) {  /* bounded: a stuck line cannot hang it */
+		ssize_t r = write(fd, msg + sent, len - sent);
+		if (r <= 0)
+			break;
+		sent += r;
 	}
-	tcdrain(fd);
-	printf("%s at %ld baud: sent %zu bytes\n", argv[1], b, strlen(msg));
+	printf("%s at %ld baud: sent %zu of %zu bytes\n", argv[1], b, sent, len);
 
 	char buf[256];
 	size_t got = 0;
@@ -86,6 +95,8 @@ int main(int argc, char **argv)
 	}
 	buf[got] = 0;
 	printf("received %zu bytes%s%s\n", got, got ? ": " : "", buf);
+	tcsetattr(fd, TCSANOW, &saved);  /* the port's settings as we found them */
+	ioctl(fd, TIOCNXCL);
 	close(fd);
-	return 0;
+	return sent == len ? 0 : 1;
 }

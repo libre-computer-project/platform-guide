@@ -74,8 +74,12 @@ int main(int argc, char **argv)
 		perror("GETRESOURCES");
 		return 1;
 	}
-	uint32_t *conn_ids = calloc(res.count_connectors, 4), *crtc_ids = calloc(res.count_crtcs, 4);
-	uint32_t *enc_ids0 = calloc(res.count_encoders ? res.count_encoders : 1, 4);
+	/* sized from the first call; the second may report more (a hotplug), so
+	   only what was allocated is read */
+	uint32_t n_conn = res.count_connectors, n_crtc = res.count_crtcs;
+	uint32_t *conn_ids = calloc(n_conn ? n_conn : 1, 4), *crtc_ids = calloc(n_crtc ? n_crtc : 1, 4);
+	uint32_t n_enc = res.count_encoders;
+	uint32_t *enc_ids0 = calloc(n_enc ? n_enc : 1, 4);
 	res.connector_id_ptr = (uintptr_t)conn_ids;
 	res.crtc_id_ptr = (uintptr_t)crtc_ids;
 	res.encoder_id_ptr = (uintptr_t)enc_ids0;
@@ -84,6 +88,10 @@ int main(int argc, char **argv)
 		perror("GETRESOURCES");
 		return 1;
 	}
+	if (res.count_connectors > n_conn)
+		res.count_connectors = n_conn;
+	if (res.count_crtcs > n_crtc)
+		res.count_crtcs = n_crtc;
 
 	/* The first connected connector, and its preferred (first) mode. With
 	   none connected, one whose state is unknown but has modes: composite
@@ -125,10 +133,21 @@ int main(int argc, char **argv)
 		perror("GETENCODER");
 		return 1;
 	}
+	/* The CRTC already driving this connector; else an idle one it can use,
+	   so no other output is taken over (and left dark afterwards). */
 	uint32_t crtc_id = enc.crtc_id;
-	for (uint32_t i = 0; !crtc_id && i < res.count_crtcs; i++)
-		if (enc.possible_crtcs & (1u << i))
-			crtc_id = crtc_ids[i];
+	for (int idle_only = 1; idle_only >= 0 && !crtc_id; idle_only--)
+		for (uint32_t i = 0; !crtc_id && i < res.count_crtcs; i++) {
+			if (!(enc.possible_crtcs & (1u << i)))
+				continue;
+			struct drm_mode_crtc c = { .crtc_id = crtc_ids[i] };
+			if (!idle_only || (xioctl(fd, DRM_IOCTL_MODE_GETCRTC, &c) == 0 && !c.mode_valid))
+				crtc_id = crtc_ids[i];
+		}
+	if (!crtc_id) {
+		fprintf(stderr, "no CRTC for this connector\n");
+		return 1;
+	}
 	printf("connector %u (%s), %s %ux%u@%u, crtc %u\n", conn_id,
 	       conn.connection == 1 ? "connected" : "state unknown", mode.name, mode.hdisplay, mode.vdisplay,
 	       mode.vrefresh, crtc_id);

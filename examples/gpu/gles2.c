@@ -90,6 +90,14 @@ int main(int argc, char **argv)
 	glBindAttribLocation(prog, 0, "pos");
 	glBindAttribLocation(prog, 1, "col");
 	glLinkProgram(prog);
+	GLint linked = 0;
+	glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+	if (!linked) {
+		char log[512];
+		glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+		fprintf(stderr, "link: %s\n", log);
+		return 1;
+	}
 	glUseProgram(prog);
 
 	static const GLfloat verts[] = { 0.0f, 0.8f, 1, 0, 0,  -0.8f, -0.8f, 0, 1, 0,  0.8f, -0.8f, 0, 0, 1 };

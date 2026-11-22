@@ -80,6 +80,10 @@ static unsigned int setup_queue(int fd, enum v4l2_buf_type type, struct buf *b, 
 	struct v4l2_requestbuffers rb = { .count = NBUF, .type = type, .memory = V4L2_MEMORY_MMAP };
 	if (xioctl(fd, VIDIOC_REQBUFS, &rb) < 0)
 		die("REQBUFS");
+	if (rb.count > NBUF) {  /* a driver may hand back more buffers than asked for */
+		fprintf(stderr, "the encoder allocated %u buffers; this program holds %d\n", rb.count, NBUF);
+		exit(1);
+	}
 	for (unsigned int i = 0; i < rb.count; i++) {
 		struct v4l2_plane pl[VIDEO_MAX_PLANES];
 		struct v4l2_buffer vb = { .type = type, .memory = V4L2_MEMORY_MMAP, .index = i,
@@ -119,6 +123,10 @@ int main(int argc, char **argv)
 		fprintf(stderr, "usage: encode h264|hevc in.nv12 width height out [fps] [bitrate] [/dev/videoN]\n");
 		return 2;
 	}
+	if (strcmp(argv[1], "h264") && strcmp(argv[1], "hevc")) {
+		fprintf(stderr, "codec must be h264 or hevc\n");
+		return 2;
+	}
 	uint32_t fourcc = !strcmp(argv[1], "hevc") ? V4L2_PIX_FMT_HEVC : V4L2_PIX_FMT_H264;
 	unsigned int w = atoi(argv[3]), h = atoi(argv[4]);
 	unsigned int fps = argc > 6 ? atoi(argv[6]) : 30;
@@ -139,7 +147,10 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	struct v4l2_capability cap;
-	xioctl(fd, VIDIOC_QUERYCAP, &cap);
+	if (xioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
+		fprintf(stderr, "%s is not a V4L2 device\n", path);
+		return 1;
+	}
 	printf("%s: %s (%s)\n", path, cap.card, cap.driver);
 
 	/* The coded format first (CAPTURE), then the raw format (OUTPUT). */
@@ -151,6 +162,10 @@ int main(int argc, char **argv)
 	cf.fmt.pix_mp.plane_fmt[0].sizeimage = w * h * 3 / 2;
 	if (xioctl(fd, VIDIOC_S_FMT, &cf) < 0)
 		die("S_FMT capture");
+	if (cf.fmt.pix_mp.pixelformat != fourcc) {  /* S_FMT substitutes a format it has */
+		fprintf(stderr, "%s does not encode %s\n", path, argv[1]);
+		return 1;
+	}
 
 	/* NV12 in one plane or two: whichever the encoder lists first */
 	struct v4l2_format of = { .type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE };
@@ -170,6 +185,15 @@ int main(int argc, char **argv)
 	of.fmt.pix_mp.height = h;
 	if (xioctl(fd, VIDIOC_S_FMT, &of) < 0)
 		die("S_FMT output");
+	if (of.fmt.pix_mp.width < w || of.fmt.pix_mp.height < h || of.fmt.pix_mp.plane_fmt[0].bytesperline < w) {
+		fprintf(stderr, "the encoder takes at most %ux%u, not %ux%u\n", of.fmt.pix_mp.width, of.fmt.pix_mp.height, w, h);
+		return 1;
+	}
+	/* The picture is w x h even when the encoder pads the buffer (1080 lines
+	   to 1088, say): the crop says which part is the picture. */
+	struct v4l2_selection sel = { .type = V4L2_BUF_TYPE_VIDEO_OUTPUT, .target = V4L2_SEL_TGT_CROP,
+				      .r = { 0, 0, w, h } };
+	xioctl(fd, VIDIOC_S_SELECTION, &sel);  /* optional: an encoder that does not pad has none */
 	printf("raw in: %c%c%c%c %ux%u, %u plane(s), stride %u\n", raw & 0xff, (raw >> 8) & 0xff, (raw >> 16) & 0xff,
 	       raw >> 24, of.fmt.pix_mp.width, of.fmt.pix_mp.height, of.fmt.pix_mp.num_planes,
 	       of.fmt.pix_mp.plane_fmt[0].bytesperline);

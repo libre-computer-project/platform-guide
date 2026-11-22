@@ -34,11 +34,14 @@ static void device(const char *dir)
 	char path[512], name[64] = "?", scale_s[64];
 	snprintf(path, sizeof(path), "%s/name", dir);
 	read_str(path, name, sizeof(name));
-	/* a device-wide scale applies to every channel without its own */
-	double common = 0;
+	/* a device-wide scale and offset apply to every channel without its own */
+	double common = 0, common_off = 0;
 	snprintf(path, sizeof(path), "%s/in_voltage_scale", dir);
 	if (read_str(path, scale_s, sizeof(scale_s)) == 0)
 		common = atof(scale_s);
+	snprintf(path, sizeof(path), "%s/in_voltage_offset", dir);
+	if (read_str(path, scale_s, sizeof(scale_s)) == 0)
+		common_off = atof(scale_s);
 	printf("%s (%s)\n", strrchr(dir, '/') + 1, name);
 
 	struct dirent **ents;
@@ -53,12 +56,15 @@ static void device(const char *dir)
 		snprintf(path, sizeof(path), "%s/%s", dir, fn);
 		if (read_str(path, raw_s, sizeof(raw_s)))
 			continue;
-		double scale = common;
+		double scale = common, off = common_off;
 		snprintf(path, sizeof(path), "%s/%s_scale", dir, ch);
 		if (read_str(path, scale_s, sizeof(scale_s)) == 0)
 			scale = atof(scale_s);
-		if (scale > 0)
-			printf("  %-18s raw %6s  = %8.1f mV\n", ch, raw_s, atof(raw_s) * scale);
+		snprintf(path, sizeof(path), "%s/%s_offset", dir, ch);
+		if (read_str(path, scale_s, sizeof(scale_s)) == 0)
+			off = atof(scale_s);
+		if (scale > 0)  /* the IIO ABI: millivolts = (raw + offset) * scale */
+			printf("  %-18s raw %6s  = %8.1f mV\n", ch, raw_s, (atof(raw_s) + off) * scale);
 		else
 			printf("  %-18s raw %6s\n", ch, raw_s);
 	}

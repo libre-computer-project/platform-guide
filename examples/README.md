@@ -14,8 +14,13 @@ prints what it did, and exits non-zero if it could not. Build them all with
 ./gpio blink /dev/gpiochip0 <line> 10
 ```
 
-The GPIO character device, uAPI v2 (`GPIO_V2_GET_LINE_IOCTL`). A line is
-released, back to its default, when the program exits. Solitude: `gpiochip0`
+The GPIO character device, uAPI v2 (`GPIO_V2_GET_LINE_IOCTL`). `get` reads a
+line as it is, without changing its direction; `set` and `blink` hand the line
+back as an input when they finish or are interrupted, since the kernel leaves
+a released line as it was. Requesting a line, even to read it, switches its
+pin to GPIO and takes it from whatever else used it (Ethernet, SD, a UART), so
+use `get`, `set` and `blink` only on header pins you have wired -- the GPIO
+page gives each header pin's chip and line. Solitude: `gpiochip0`
 (85 lines, the main banks) and `gpiochip1` (15 lines, the always-on bank).
 
 ## I2C -- [i2c/i2c.c](i2c/i2c.c)
@@ -36,8 +41,9 @@ as `(driver)`. Solitude: `/dev/i2c-0` is the 40-pin header's bus.
 ./spi /dev/spidev0.0 1000000 0x9f 0 0 0 # e.g. a flash chip's JEDEC ID
 ```
 
-One full-duplex `SPI_IOC_MESSAGE`. With MOSI wired to MISO it reports a
-loopback. `spidev` appears once a device-tree overlay enables the header's SPI
+One full-duplex `SPI_IOC_MESSAGE` in SPI mode 0, the speed set for that
+transfer only; the device's mode is put back afterwards. With MOSI wired to
+MISO it reports a loopback. `spidev` appears once a device-tree overlay enables the header's SPI
 bus.
 
 ## UART -- [uart/uart.c](uart/uart.c)
@@ -46,7 +52,9 @@ bus.
 ./uart /dev/ttyAML1 115200 "hello"
 ```
 
-Raw 8N1 at the given baud, a line out, a second of listening. Solitude:
+Raw 8N1 at the given baud, a line out, a second of listening; the port's
+settings are put back on exit. Not for the serial console a login runs on.
+Solitude:
 loopback through a pseudo-terminal pair returned all 13 bytes sent. Amlogic
 ports are `/dev/ttyAMLn`; Allwinner and Rockchip ports are `/dev/ttySn`.
 
@@ -57,8 +65,10 @@ ports are `/dev/ttyAMLn`; Allwinner and Rockchip ports are `/dev/ttySn`.
 ./pwm set 0 0 1000000 250000 5   # chip 0, channel 0: 1 kHz at 25 % for 5 s
 ```
 
-The sysfs PWM interface: export, period, duty cycle, enable, then disable on
-exit. A channel a kernel driver uses cannot be exported. Solitude:
+The sysfs PWM interface: export, period, duty cycle, enable; on exit (Ctrl-C
+included) it disables and unexports the channel, or puts back the settings of
+a channel that was already exported. A channel a kernel driver uses cannot be
+exported. Solitude:
 `pwmchip0` channel 0 ran at 1 kHz, 25 %.
 
 ## ADC -- [adc/adc.c](adc/adc.c)
@@ -68,7 +78,8 @@ exit. A channel a kernel driver uses cannot be exported. Solitude:
 ./adc 0      # iio:device0
 ```
 
-Every voltage channel, raw and in millivolts (raw × the channel's scale).
+Every voltage channel, raw and in millivolts: (raw + offset) × scale, the
+IIO convention.
 Solitude: `meson-g12a-saradc`, 13 channels plus their averaged (`_mean`)
 readings.
 
@@ -96,8 +107,11 @@ Each frequency domain's cores, driver, governor, limits and operating points.
 ./watchdog pet /dev/watchdog0 10      # pet for 10 s, then stop it
 ```
 
-Opening the device starts the timer; `pet` ends with the magic close, which
-stops it. If a service already holds the watchdog (systemd does on most
+Opening the device starts the timer. `pet` runs only on a watchdog it can hand
+back stopped: not already running, and not `nowayout` (a watchdog that cannot
+be stopped once started). It ends with the magic close on every way out,
+Ctrl-C included, restores the timeout, and reports whether the watchdog really
+stopped. If a service already holds the watchdog (systemd does on most
 images), use the listing only. Solitude: `Meson GXBB Watchdog`, 30 s timeout.
 
 ## Display -- [display/kms.c](display/kms.c)

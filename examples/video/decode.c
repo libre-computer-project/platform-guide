@@ -8,9 +8,9 @@
  *
  *   decode <h264|hevc|vp9|mpeg2|mpeg4|mjpeg> <in> <out.yuv> [WxH] [/dev/videoN]
  *
- *   in: H.264 / HEVC / MPEG-2 / MPEG-4 Part 2 as an elementary stream, fed
- *       in chunks; VP9 as IVF and MJPEG as concatenated JPEGs, one frame
- *       per buffer.
+ *   in: H.264 / HEVC / MPEG-2 / MPEG-4 Part 2 as an elementary stream, cut
+ *       at picture starts; VP9 as IVF and MJPEG as concatenated JPEGs. Every
+ *       format goes one picture per buffer.
  *   WxH: the stream's size, for a format the decoder does not size itself
  *       (it lists the format without V4L2_FMT_FLAG_DYN_RESOLUTION); the
  *       program says when it needs it.
@@ -183,7 +183,18 @@ static size_t next_picture(uint8_t *dst, size_t cap)
 	return n;
 }
 
-/* One JPEG: from its start-of-image marker to its end-of-image marker. */
+static void put_byte(uint8_t *dst, size_t *n, size_t cap, int c)
+{
+	if (*n >= cap) {
+		fprintf(stderr, "a JPEG larger than the %zu-byte buffer\n", cap);
+		exit(1);
+	}
+	dst[(*n)++] = c;
+}
+
+/* One JPEG, from its start-of-image marker to its end-of-image marker,
+ * walking the marker segments by their lengths (so an EXIF thumbnail, a JPEG
+ * inside an APPn segment, cannot end the frame early). */
 static size_t next_jpeg(FILE *in, uint8_t *dst, size_t cap)
 {
 	int c, prev = -1;
@@ -195,19 +206,52 @@ static size_t next_jpeg(FILE *in, uint8_t *dst, size_t cap)
 	}
 	if (c == EOF)
 		return 0;
-	dst[n++] = 0xff;
-	dst[n++] = 0xd8;
-	prev = -1;
-	while ((c = getc(in)) != EOF && n < cap) {
-		dst[n++] = c;
-		if (prev == 0xff && c == 0xd9)  /* FF D9 ends the image */
+	put_byte(dst, &n, cap, 0xff);
+	put_byte(dst, &n, cap, 0xd8);
+	int m = -1;  /* a marker already read (after scan data), else -1 */
+	for (;;) {
+		if (m < 0) {
+			if ((c = getc(in)) != 0xff)  /* each segment starts FF xx */
+				return 0;
+			while ((m = getc(in)) == 0xff)  /* fill bytes */
+				;
+			if (m == EOF)
+				return 0;
+			put_byte(dst, &n, cap, 0xff);
+		}
+		put_byte(dst, &n, cap, m);
+		if (m == 0xd9)  /* end of image */
 			return n;
-		prev = c;
+		int hi = getc(in), lo = getc(in);
+		if (lo == EOF)
+			return 0;
+		put_byte(dst, &n, cap, hi);
+		put_byte(dst, &n, cap, lo);
+		for (int len = (hi << 8 | lo) - 2; len > 0; len--)  /* the segment, by its length */
+			put_byte(dst, &n, cap, getc(in));
+		int was_scan = m == 0xda;
+		m = -1;
+		if (!was_scan)
+			continue;
+		/* after start-of-scan, entropy-coded data up to the next marker that
+		   is neither a stuffed FF 00 nor a restart (FF D0-D7); that marker's
+		   FF is already copied, and it is handled on the next turn */
+		prev = -1;
+		while ((c = getc(in)) != EOF) {
+			if (prev == 0xff && c != 0x00 && (c < 0xd0 || c > 0xd7)) {
+				m = c;
+				break;
+			}
+			put_byte(dst, &n, cap, c);
+			prev = c;
+		}
+		if (c == EOF)
+			return 0;
 	}
-	return 0;
 }
 
-/* The next piece of input: a fixed-size chunk, one IVF frame or one JPEG.
+/* The next piece of input: one picture of an elementary stream, one IVF
+ * frame or one JPEG.
  * Returns the byte count, 0 at the end. */
 static size_t next_input(FILE *in, enum framing fr, uint8_t *dst, size_t cap)
 {
@@ -288,7 +332,10 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	struct v4l2_capability cap;
-	xioctl(fd, VIDIOC_QUERYCAP, &cap);
+	if (xioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
+		fprintf(stderr, "%s is not a V4L2 device\n", path);
+		return 1;
+	}
 	printf("%s: %s (%s)\n", path, cap.card, cap.driver);
 
 	/* Does the decoder find the stream's size itself for this format? */
@@ -312,6 +359,10 @@ int main(int argc, char **argv)
 	of.fmt.pix_mp.plane_fmt[0].sizeimage = CHUNK;
 	if (xioctl(fd, VIDIOC_S_FMT, &of) < 0)
 		die("S_FMT output");
+	if (of.fmt.pix_mp.pixelformat != fourcc) {  /* S_FMT substitutes a format it has */
+		fprintf(stderr, "%s does not decode %s\n", path, argv[1]);
+		return 1;
+	}
 	size_t in_cap = of.fmt.pix_mp.plane_fmt[0].sizeimage;
 
 	struct v4l2_event_subscription sub = { .type = V4L2_EVENT_SOURCE_CHANGE };
@@ -326,6 +377,10 @@ int main(int argc, char **argv)
 		die("REQBUFS output");
 	unsigned int nout = rb.count;
 	struct buf obuf[NOUT * 2];
+	if (nout > NOUT * 2) {  /* a driver may hand back more buffers than asked for */
+		fprintf(stderr, "the decoder allocated %u stream buffers; this program holds %d\n", nout, NOUT * 2);
+		return 1;
+	}
 	map_bufs(fd, V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE, obuf, nout, 1);
 	int otype = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 	if (xioctl(fd, VIDIOC_STREAMON, &otype) < 0)
@@ -361,12 +416,14 @@ int main(int argc, char **argv)
 		int setup_now = need_capture && !cap_on;  /* don't wait before the frame queue exists */
 		int r = poll(&p, 1, setup_now ? 0 : 5000);
 		if (r == 0 && !setup_now) {
-			fprintf(stderr, "decoder timed out after %d frames\n", frames);
+			if (!cap_on)  /* never told the stream's format */
+				fprintf(stderr, "the decoder found no %s stream in %s\n", argv[1], argv[2]);
+			else
+				fprintf(stderr, "decoder timed out after %d frames\n", frames);
 			return 1;
 		}
 		if (r < 0)
 			die("poll");
-
 		if (p.revents & POLLPRI) {  /* an event: the stream's format is known */
 			struct v4l2_event ev;
 			while (xioctl(fd, VIDIOC_DQEVENT, &ev) == 0) {
@@ -378,6 +435,12 @@ int main(int argc, char **argv)
 				}
 				need_capture = 1;
 			}
+		}
+		/* the input is all sent and every stream buffer is back (POLLERR), yet
+		   no source change came: the decoder found no stream it could decode */
+		if ((p.revents & POLLERR) && !cap_on && !need_capture && in_eof && !queued_out) {
+			fprintf(stderr, "the decoder found no %s stream in %s\n", argv[1], argv[2]);
+			return 1;
 		}
 		if (need_capture && !cap_on) {  /* set up the decoded-frame (CAPTURE) queue */
 			{
@@ -423,6 +486,10 @@ int main(int argc, char **argv)
 				if (xioctl(fd, VIDIOC_REQBUFS, &crb) < 0)
 					die("REQBUFS capture");
 				ncap = crb.count;
+				if (ncap > MAXCAP) {
+					fprintf(stderr, "the decoder allocated %u frame buffers; this program holds %d\n", ncap, MAXCAP);
+					return 1;
+				}
 				map_bufs(fd, ctype, cbuf, ncap, cap_planes);
 				for (unsigned int i = 0; i < ncap; i++) {
 					struct v4l2_plane pl[VIDEO_MAX_PLANES];
