@@ -1,5 +1,8 @@
 # V4L2 API
 
+A complete program that scales and rotates through this engine and checks the result: [convert.c](../../../examples/2d/convert.c). The snippets below
+show the individual calls.
+
 The 2D graphics engine is a standard V4L2 memory-to-memory (M2M)
 multiplanar device. Any userspace stack that targets V4L2 M2M
 (GStreamer `v4l2convert`, ffmpeg, libv4l2, raw ioctl) can drive it.

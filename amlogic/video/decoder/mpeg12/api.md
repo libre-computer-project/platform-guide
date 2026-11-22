@@ -1,5 +1,8 @@
 # MPEG-1 / MPEG-2 Decoder API
 
+A complete program that decodes a stream end to end through this interface: [decode.c](../../../../examples/video/decode.c). The snippets below
+show the individual calls.
+
 The MPEG-1 / MPEG-2 decoder is a standard V4L2 stateful
 memory-to-memory device.  Userspace works it via the upstream
 [V4L2 stateful decoder API](https://www.kernel.org/doc/html/latest/userspace-api/media/v4l/dev-decoder.html).

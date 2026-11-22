@@ -1,5 +1,8 @@
 # H.264 Encoder API
 
+A complete program that encodes raw frames end to end through this interface: [encode.c](../../../../examples/video/encode.c). The snippets below
+show the individual calls.
+
 The H.264 encoder is a standard V4L2 stateful memory-to-memory
 device.  Userspace works it via the upstream
 [V4L2 stateful encoder API](https://www.kernel.org/doc/html/latest/userspace-api/media/v4l/dev-encoder.html).

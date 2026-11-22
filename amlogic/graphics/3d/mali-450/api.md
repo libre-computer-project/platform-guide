@@ -1,5 +1,8 @@
 # API: Mali-450 via Lima
 
+A complete program that renders an OpenGL ES 2.0 triangle offscreen and reads it back: [gles2.c](../../../../examples/gpu/gles2.c). The snippets below
+show the individual calls.
+
 Mali-450 acceleration is exposed through standard Linux DRM and Mesa
 interfaces. There are no Amlogic-specific APIs -- application code is
 identical to any other Mali Utgard or Mesa-Lima target.
