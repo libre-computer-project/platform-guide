@@ -264,15 +264,19 @@ static size_t next_input(FILE *in, enum framing fr, uint8_t *dst, size_t cap)
 		return next_picture(dst, cap);
 	if (fr == JPEGS)
 		return next_jpeg(in, dst, cap);
-	uint8_t hdr[12];
-	if (fread(hdr, 1, 12, in) != 12)
-		return 0;
-	uint32_t size = hdr[0] | hdr[1] << 8 | hdr[2] << 16 | (uint32_t)hdr[3] << 24;
-	if (size > cap) {
-		fprintf(stderr, "IVF frame of %u bytes exceeds the %zu-byte buffer\n", size, cap);
-		exit(1);
+	for (;;) {
+		uint8_t hdr[12];
+		if (fread(hdr, 1, 12, in) != 12)
+			return 0;
+		uint32_t size = hdr[0] | hdr[1] << 8 | hdr[2] << 16 | (uint32_t)hdr[3] << 24;
+		if (size > cap) {
+			fprintf(stderr, "IVF frame of %u bytes exceeds the %zu-byte buffer\n", size, cap);
+			exit(1);
+		}
+		if (!size)  /* an empty (dropped) frame: nothing to decode, read on */
+			continue;
+		return fread(dst, 1, size, in);
 	}
-	return fread(dst, 1, size, in);
 }
 
 int main(int argc, char **argv)
@@ -526,6 +530,7 @@ int main(int argc, char **argv)
 				if (xioctl(fd, VIDIOC_STREAMON, &ctype) < 0)
 					die("STREAMON capture");
 				cap_on = 1;
+				err_waits = 0;  /* a fresh 5 s for errors once frames flow */
 				printf("stream: %ux%u (visible %ux%u), %c%c%c%c, %u plane(s), %u capture buffers\n",
 				       width, height, crop.width, crop.height, cf.fmt.pix_mp.pixelformat & 0xff,
 				       (cf.fmt.pix_mp.pixelformat >> 8) & 0xff, (cf.fmt.pix_mp.pixelformat >> 16) & 0xff,
