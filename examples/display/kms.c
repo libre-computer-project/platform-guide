@@ -164,12 +164,14 @@ int main(int argc, char **argv)
 		perror("GETENCODER");
 		return 1;
 	}
-	/* The CRTC already driving this connector; else one it can use that
-	   drives no other connector (idle, or lit with nothing attached, as a
-	   console can leave it). A CRTC another output uses is never taken: the
-	   restore below puts the old mode back on this connector only. */
-	uint32_t crtc_id = enc.crtc_id;
-	for (uint32_t i = 0; !crtc_id && i < res.count_crtcs; i++)
+	/* The CRTC already driving this connector, else one it can use. Either
+	   way it must drive no other connector (a cloned output would be cut
+	   off): the restore below can only put back what this connector had. */
+	int attached = conn.encoder_id && enc.crtc_id;  /* this connector is on enc.crtc_id */
+	uint32_t crtc_id = 0;
+	if (attached && !crtc_used_elsewhere(fd, conn_ids, res.count_connectors, conn_id, enc.crtc_id))
+		crtc_id = enc.crtc_id;
+	for (uint32_t i = 0; !attached && !crtc_id && i < res.count_crtcs; i++)
 		if ((enc.possible_crtcs & (1u << i)) && !crtc_used_elsewhere(fd, conn_ids, res.count_connectors,
 									      conn_id, crtc_ids[i]))
 			crtc_id = crtc_ids[i];
@@ -223,16 +225,23 @@ int main(int argc, char **argv)
 	}
 	printf("colour bars on screen for %d s\n", secs);
 	sleep(secs);
-	if (saved.mode_valid) {
+	/* Put back what this connector showed; if it showed nothing, removing
+	   our framebuffer turns the CRTC off again. */
+	int rc = 0;
+	if (attached && saved.mode_valid) {
 		saved.set_connectors_ptr = (uintptr_t)&conn_id;
 		saved.count_connectors = 1;
-		xioctl(fd, DRM_IOCTL_MODE_SETCRTC, &saved);
+		if (xioctl(fd, DRM_IOCTL_MODE_SETCRTC, &saved) < 0) {
+			perror("SETCRTC (restore)");
+			rc = 1;
+		}
 	}
 	xioctl(fd, DRM_IOCTL_MODE_RMFB, &fb.fb_id);
 	munmap(px, db.size);
 	struct drm_mode_destroy_dumb dd = { .handle = db.handle };
 	xioctl(fd, DRM_IOCTL_MODE_DESTROY_DUMB, &dd);
-	printf("restored\n");
+	if (!rc)
+		printf(attached && saved.mode_valid ? "restored\n" : "output turned off again\n");
 	close(fd);
-	return 0;
+	return rc;
 }

@@ -38,6 +38,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define NOUT 4
@@ -310,6 +311,11 @@ int main(int argc, char **argv)
 	FILE *in = fopen(argv[2], "rb"), *out = fopen(argv[3], "wb");
 	if (!in || !out)
 		die(!in ? argv[2] : argv[3]);
+	struct stat st;
+	if (fstat(fileno(in), &st) < 0 || !S_ISREG(st.st_mode)) {  /* it is read whole, or seeked */
+		fprintf(stderr, "%s: the input must be a regular file, not a pipe\n", argv[2]);
+		return 2;
+	}
 	if (fr == IVF) {  /* the IVF file header: "DKIF", then its length at bytes 6-7 */
 		uint8_t h[8];
 		if (fread(h, 1, 8, in) != 8 || memcmp(h, "DKIF", 4)) {
@@ -419,6 +425,7 @@ int main(int argc, char **argv)
 		queued_out++;
 	}
 
+	int err_waits = 0;
 	while (!done) {
 		struct pollfd p = { .fd = fd, .events = POLLIN | POLLOUT | POLLPRI };
 		int setup_now = need_capture && !cap_on;  /* don't wait before the frame queue exists */
@@ -445,11 +452,17 @@ int main(int argc, char **argv)
 				need_capture = 1;
 			}
 		}
-		/* the input is all sent and every stream buffer is back (POLLERR), yet
-		   no source change came: the decoder found no stream it could decode */
+		/* The input is all sent and every stream buffer is back, so poll
+		   reports POLLERR at once and keeps doing so; the source-change event
+		   may still be on its way. Wait for it, a tenth of a second at a time,
+		   for up to 5 s before deciding the decoder found no stream. */
 		if ((p.revents & POLLERR) && !cap_on && !need_capture && in_eof && !queued_out) {
-			fprintf(stderr, "the decoder found no %s stream in %s\n", argv[1], argv[2]);
-			return 1;
+			if (++err_waits > 50) {
+				fprintf(stderr, "the decoder found no %s stream in %s\n", argv[1], argv[2]);
+				return 1;
+			}
+			usleep(100000);
+			continue;
 		}
 		if (need_capture && !cap_on) {  /* set up the decoded-frame (CAPTURE) queue */
 			{
