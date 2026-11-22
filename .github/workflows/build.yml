@@ -1,0 +1,22 @@
+name: Build the examples
+
+# Every example must compile cleanly (-Wall -Wextra -Werror), natively and
+# for the boards' arm64: a broken example on the default branch is a bug.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compilers and headers
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu libegl-dev libgles-dev
+      - name: Native build (every example, the GPU one included)
+        run: make
+      - name: Cross build for arm64
+        run: make clean && make CROSS=aarch64-linux-gnu-
