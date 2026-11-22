@@ -10,7 +10,7 @@
  * Needs DRM master: run it from a text console or over SSH with no desktop
  * on that card.
  *
- * Build: cc -O2 -Wall -o kms kms.c
+ * Build: cc -O2 -Wall -o kms kms.c   (Debian: the headers are in libdrm-dev)
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -22,8 +22,15 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+/* The DRM uAPI headers: in the kernel headers on some distributions,
+   only in libdrm's headers (libdrm-dev) on others, Debian among them. */
+#if __has_include(<drm/drm_mode.h>)
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
+#else
+#include <libdrm/drm.h>
+#include <libdrm/drm_mode.h>
+#endif
 
 static int xioctl(int fd, unsigned long req, void *arg)
 {
@@ -32,6 +39,26 @@ static int xioctl(int fd, unsigned long req, void *arg)
 		r = ioctl(fd, req, arg);
 	while (r < 0 && (errno == EINTR || errno == EAGAIN));
 	return r;
+}
+
+/* Does a connector other than `mine` drive this CRTC (through its encoder)? */
+static int crtc_used_elsewhere(int fd, const uint32_t *conn_ids, uint32_t n, uint32_t mine, uint32_t crtc)
+{
+	for (uint32_t i = 0; i < n; i++) {
+		if (conn_ids[i] == mine)
+			continue;
+		struct drm_mode_get_connector c;
+		memset(&c, 0, sizeof(c));
+		c.connector_id = conn_ids[i];
+		if (xioctl(fd, DRM_IOCTL_MODE_GETCONNECTOR, &c) < 0 || !c.encoder_id)
+			continue;
+		struct drm_mode_get_encoder e;
+		memset(&e, 0, sizeof(e));
+		e.encoder_id = c.encoder_id;
+		if (xioctl(fd, DRM_IOCTL_MODE_GETENCODER, &e) == 0 && e.crtc_id == crtc)
+			return 1;
+	}
+	return 0;
 }
 
 /* The card that has connectors (a display controller, not a GPU-only node). */
@@ -61,6 +88,10 @@ int main(int argc, char **argv)
 {
 	const char *card = argc > 1 && argv[1][0] == '/' ? argv[1] : NULL;
 	int secs = atoi(argc > 2 ? argv[2] : (argc > 1 && !card ? argv[1] : "3"));
+	if (secs < 0 || secs > 600) {
+		fprintf(stderr, "seconds: 0 to 600\n");
+		return 2;
+	}
 	int fd = open_card(card);
 	if (fd < 0) {
 		fprintf(stderr, "no DRM card with connectors\n");
@@ -133,19 +164,17 @@ int main(int argc, char **argv)
 		perror("GETENCODER");
 		return 1;
 	}
-	/* The CRTC already driving this connector; else an idle one it can use,
-	   so no other output is taken over (and left dark afterwards). */
+	/* The CRTC already driving this connector; else one it can use that
+	   drives no other connector (idle, or lit with nothing attached, as a
+	   console can leave it). A CRTC another output uses is never taken: the
+	   restore below puts the old mode back on this connector only. */
 	uint32_t crtc_id = enc.crtc_id;
-	for (int idle_only = 1; idle_only >= 0 && !crtc_id; idle_only--)
-		for (uint32_t i = 0; !crtc_id && i < res.count_crtcs; i++) {
-			if (!(enc.possible_crtcs & (1u << i)))
-				continue;
-			struct drm_mode_crtc c = { .crtc_id = crtc_ids[i] };
-			if (!idle_only || (xioctl(fd, DRM_IOCTL_MODE_GETCRTC, &c) == 0 && !c.mode_valid))
-				crtc_id = crtc_ids[i];
-		}
+	for (uint32_t i = 0; !crtc_id && i < res.count_crtcs; i++)
+		if ((enc.possible_crtcs & (1u << i)) && !crtc_used_elsewhere(fd, conn_ids, res.count_connectors,
+									      conn_id, crtc_ids[i]))
+			crtc_id = crtc_ids[i];
 	if (!crtc_id) {
-		fprintf(stderr, "no CRTC for this connector\n");
+		fprintf(stderr, "no CRTC for this connector that no other output uses\n");
 		return 1;
 	}
 	printf("connector %u (%s), %s %ux%u@%u, crtc %u\n", conn_id,

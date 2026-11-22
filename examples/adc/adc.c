@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static int read_str(const char *path, char *buf, size_t n)
 {
@@ -79,6 +80,11 @@ int main(int argc, char **argv)
 	char dir[300];
 	if (argc > 1) {
 		snprintf(dir, sizeof(dir), "/sys/bus/iio/devices/iio:device%s", argv[1]);
+		struct stat st;
+		if (stat(dir, &st) < 0) {
+			perror(dir);
+			return 1;
+		}
 		device(dir);
 		return 0;
 	}

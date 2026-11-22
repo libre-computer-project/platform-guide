@@ -161,7 +161,8 @@ int main(int argc, char **argv)
 		if (line < 0)
 			return 1;
 		printf("%s line %u driven %d\n", argv[2], offset, value ? 1 : 0);
-		sleep(argc > 5 ? atoi(argv[5]) : 1);  /* a signal ends the sleep early */
+		int secs = argc > 5 ? atoi(argv[5]) : 1;
+		sleep(secs > 0 ? secs : 0);  /* a signal ends the sleep early */
 		release_as_input(line);
 		printf("released as an input\n");
 		return 0;
@@ -182,6 +183,9 @@ int main(int argc, char **argv)
 		release_as_input(line);
 		return 0;
 	}
-	fprintf(stderr, "unknown command %s\n", argv[1]);
+	if (!strcmp(argv[1], "set"))
+		fprintf(stderr, "usage: gpio set /dev/gpiochipN <offset> <0|1> [seconds]\n");
+	else
+		fprintf(stderr, "unknown command %s\n", argv[1]);
 	return 2;
 }

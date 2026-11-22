@@ -1,9 +1,11 @@
 # Examples
 
 One program per subsystem. Each takes its device as an argument (or finds it),
-prints what it did, and exits non-zero if it could not. Build them all with
-`make` at the top of the repository. Results below were measured on Solitude
-(AML-S905D3-CC) with the Libre Computer 6.18 kernel.
+prints what it did, and exits non-zero when the device is missing or an
+operation fails (an I2C scan that finds no device is a result, and exits 0).
+Build them all with `make` at the top of the repository. Results below were
+measured with the Libre Computer 6.18 kernel on Solitude (AML-S905D3-CC) and
+Sweet Potato (AML-S905X-CC-V2).
 
 ## GPIO -- [gpio/gpio.c](gpio/gpio.c)
 
@@ -41,10 +43,10 @@ as `(driver)`. Solitude: `/dev/i2c-0` is the 40-pin header's bus.
 ./spi /dev/spidev0.0 1000000 0x9f 0 0 0 # e.g. a flash chip's JEDEC ID
 ```
 
-One full-duplex `SPI_IOC_MESSAGE` in SPI mode 0, the speed set for that
-transfer only; the device's mode is put back afterwards. With MOSI wired to
-MISO it reports a loopback. `spidev` appears once a device-tree overlay enables the header's SPI
-bus.
+One full-duplex `SPI_IOC_MESSAGE` in SPI mode 0, the speed and word size set
+for that transfer only; the device's mode is put back afterwards. With MOSI
+wired to MISO it reports a loopback. `spidev` appears once a device-tree
+overlay enables the header's SPI bus.
 
 ## UART -- [uart/uart.c](uart/uart.c)
 
@@ -54,8 +56,7 @@ bus.
 
 Raw 8N1 at the given baud, a line out, a second of listening; the port's
 settings are put back on exit. Not for the serial console a login runs on.
-Solitude:
-loopback through a pseudo-terminal pair returned all 13 bytes sent. Amlogic
+Wire the header's TX to RX for a loopback through the port itself. Amlogic
 ports are `/dev/ttyAMLn`; Allwinner and Rockchip ports are `/dev/ttySn`.
 
 ## PWM -- [pwm/pwm.c](pwm/pwm.c)
@@ -79,9 +80,8 @@ exported. Solitude:
 ```
 
 Every voltage channel, raw and in millivolts: (raw + offset) × scale, the
-IIO convention.
-Solitude: `meson-g12a-saradc`, 13 channels plus their averaged (`_mean`)
-readings.
+IIO convention. Solitude: `meson-g12a-saradc`; Sweet Potato:
+`meson-gxl-saradc`; each 13 channels plus their averaged (`_mean`) readings.
 
 ## Thermal -- [thermal/thermal.c](thermal/thermal.c)
 
@@ -90,7 +90,8 @@ readings.
 ```
 
 Each zone's temperature and its trip points. Solitude: `cpu-thermal` (passive
-at 85 and 95 °C, critical at 110 °C) and `ddr-thermal`.
+at 85 and 95 °C, critical at 110 °C) and `ddr-thermal`; Sweet Potato:
+`soc-thermal` (passive at 80 °C, critical at 105 °C).
 
 ## CPU frequency -- [cpufreq/cpufreq.c](cpufreq/cpufreq.c)
 
@@ -99,6 +100,8 @@ at 85 and 95 °C, critical at 110 °C) and `ddr-thermal`.
 ```
 
 Each frequency domain's cores, driver, governor, limits and operating points.
+Sweet Potato: one domain for all four cores, `scmi`, `schedutil`, seven
+operating points from 24 MHz to 1.416 GHz.
 
 ## Watchdog -- [watchdog/watchdog.c](watchdog/watchdog.c)
 
@@ -112,7 +115,9 @@ back stopped: not already running, and not `nowayout` (a watchdog that cannot
 be stopped once started). It ends with the magic close on every way out,
 Ctrl-C included, restores the timeout, and reports whether the watchdog really
 stopped. If a service already holds the watchdog (systemd does on most
-images), use the listing only. Solitude: `Meson GXBB Watchdog`, 30 s timeout.
+images), `pet` says so and leaves it alone. Sweet Potato: `watchdog1`
+(`Meson GXBB Watchdog`) petted for 4 s with a 10 s timeout, then stopped with
+its 5 s timeout restored, and stopped the same way on Ctrl-C.
 
 ## Display -- [display/kms.c](display/kms.c)
 
@@ -132,8 +137,9 @@ card. Solitude: colour bars on the composite output, 720×576 interlaced.
 ```
 
 EGL on Mesa's surfaceless platform and an OpenGL ES 2.0 triangle in an
-offscreen framebuffer, read back and checked. No display needed. Solitude:
-`Mali-G31 MC1 (Panfrost)`, the triangle covering 32 % of the frame as drawn.
+offscreen framebuffer, read back and checked. No display needed. Solitude
+(`Mali-G31 MC1`, Panfrost) and Sweet Potato (`Mali450`, Lima): the triangle
+covering 32 % of the frame as drawn.
 
 ## 2D scale and rotate -- [2d/convert.c](2d/convert.c)
 
@@ -164,17 +170,18 @@ The V4L2 stateful decoder interface: the stream is cut into whole pictures,
 one per buffer; the decoder's size arrives in a source-change event (H.264,
 HEVC, VP9) or is given on the command line (MPEG-2, MPEG-4, MJPEG); the end of
 the stream is drained with `V4L2_DEC_CMD_STOP`. The output is every frame,
-cropped to the picture: NV12, or I420 for MJPEG. Solitude, 30-frame clips at
-320×240 and 1280×720, compared with FFmpeg's decode of the same file:
+cropped to the picture: NV12, or I420 for MJPEG. 30-frame clips at 320×240
+and 1280×720, compared with FFmpeg's decode of the same file (the lower of the
+two sizes):
 
-| Codec | Frames | Against FFmpeg |
+| Codec | Solitude (S905D3) | Sweet Potato (S905X) |
 |---|---|---|
-| H.264 | 30 / 30 | identical |
-| VP9 | 30 / 30 | identical |
-| HEVC | 30 / 30 | luma identical |
-| MPEG-2 | 30 / 30 | Y-PSNR ≥ 61.8 dB |
-| MPEG-4 Part 2 | 30 / 30 | Y-PSNR ≥ 63.5 dB |
-| MJPEG | 30 / 30 | Y-PSNR ≥ 69.0 dB |
+| H.264 | 30 / 30, identical | 30 / 30, identical |
+| VP9 | 30 / 30, identical | 30 / 30, identical |
+| HEVC | 30 / 30, luma identical | 30 / 30, luma identical |
+| MPEG-2 | 30 / 30, Y-PSNR 64.2 dB | 30 / 30, Y-PSNR 64.2 dB |
+| MPEG-4 Part 2 | 30 / 30, Y-PSNR 66.5 dB | 30 / 30, Y-PSNR 66.5 dB |
+| MJPEG | 30 / 30, Y-PSNR 69.4 dB | 30 / 30, Y-PSNR 69.4 dB |
 
 (MPEG-2, MPEG-4 and JPEG let decoders differ in the last bit of the inverse
 transform, so their output is compared by PSNR.)
@@ -189,7 +196,7 @@ ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -frames 30 -pix_fmt nv12 -f ra
 
 The V4L2 stateful encoder interface: the coded format first, then the raw
 format the encoder lists (NV12 in one plane or two), frames in, the stream out,
-drained with `V4L2_ENC_CMD_STOP`. Solitude, 1280×720, 30 frames, 4 Mbit/s:
-H.264 on the Amlogic encoder and HEVC on the Wave420L encoder, each 30 frames
-out, decoded back by FFmpeg at 40 dB (H.264) and 52 dB luma (HEVC) against the
-input.
+drained with `V4L2_ENC_CMD_STOP`. 1280×720, 30 frames, 4 Mbit/s, each 30
+frames out and decoded back by FFmpeg: Solitude, H.264 on the Amlogic encoder
+at 40 dB and HEVC on the Wave420L encoder at 52 dB luma against the input;
+Sweet Potato, H.264 at 40.2 dB.

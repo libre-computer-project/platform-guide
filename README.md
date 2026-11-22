@@ -24,22 +24,22 @@ and prints what it found.
 [examples/README.md](examples/README.md); ● the same kernel interface and
 driver family, not yet run on that SoC; — not available on that SoC.
 
-| Subsystem | Example | Interface | S805X / S905X | S905D3 | A311D | H2+ / H3 / H5 | RK3328 | RK3399 |
-|---|---|---|---|---|---|---|---|---|
-| GPIO | [gpio](examples/gpio/gpio.c) | `/dev/gpiochipN` (uAPI v2) | ● | ✓ | ● | ● | ● | ● |
-| I2C | [i2c](examples/i2c/i2c.c) | `/dev/i2c-N` | ● | ✓ | ● | ● | ● | ● |
-| SPI | [spi](examples/spi/spi.c) | `/dev/spidevB.C` (with an overlay) | ● | ● | ● | ● | ● | ● |
-| UART | [uart](examples/uart/uart.c) | termios, `/dev/ttyAMLn` / `/dev/ttySn` | ● | ✓ | ● | ● | ● | ● |
-| PWM | [pwm](examples/pwm/pwm.c) | `/sys/class/pwm` | ● | ✓ | ● | ● | ● | ● |
-| ADC | [adc](examples/adc/adc.c) | IIO, `/sys/bus/iio` | ● | ✓ | ● | — | ● | ● |
-| Thermal | [thermal](examples/thermal/thermal.c) | `/sys/class/thermal` | ● | ✓ | ● | ● | ● | ● |
-| CPU frequency | [cpufreq](examples/cpufreq/cpufreq.c) | `/sys/devices/system/cpu/cpufreq` | ● | ● | ● | ● | ● | ● |
-| Watchdog | [watchdog](examples/watchdog/watchdog.c) | `/dev/watchdogN`, `/sys/class/watchdog` | ● | ✓ | ● | ● | ● | ● |
-| Display | [kms](examples/display/kms.c) | DRM/KMS, `/dev/dri/cardN` | ● | ✓ | ● | ● | ● | ● |
-| 3D GPU | [gles2](examples/gpu/gles2.c) | EGL + OpenGL ES 2.0 (Mesa) | ● Mali-450, Lima | ✓ Mali-G31, Panfrost | ● Mali-G52, Panfrost | ● Mali-400/450, Lima | ● Mali-450, Lima | ● Mali-T860, Panfrost |
-| 2D scale / rotate | [convert](examples/2d/convert.c) | V4L2 memory-to-memory | ● | ✓ | ● | — | ● RGA | ● RGA |
-| Video decode | [decode](examples/video/decode.c) | V4L2 stateful decoder | ● | ✓ | ● | stateless ¹ | stateless ¹ | stateless ¹ |
-| Video encode | [encode](examples/video/encode.c) | V4L2 stateful encoder | ● H.264 | ✓ H.264, HEVC | ● H.264, HEVC | — | — | — |
+| Subsystem | Example | Interface | S805X | S905X | S905D3 | A311D | H2+ / H3 / H5 | RK3328 | RK3399 |
+|---|---|---|---|---|---|---|---|---|---|
+| GPIO | [gpio](examples/gpio/gpio.c) | `/dev/gpiochipN` (uAPI v2) | ● | ✓ | ✓ | ● | ● | ● | ● |
+| I2C | [i2c](examples/i2c/i2c.c) | `/dev/i2c-N` | ● | ✓ | ✓ | ● | ● | ● | ● |
+| SPI | [spi](examples/spi/spi.c) | `/dev/spidevB.C` (with an overlay) | ● | ● | ● | ● | ● | ● | ● |
+| UART | [uart](examples/uart/uart.c) | termios, `/dev/ttyAMLn` / `/dev/ttySn` | ● | ● | ● | ● | ● | ● | ● |
+| PWM | [pwm](examples/pwm/pwm.c) | `/sys/class/pwm` | ● | ● | ✓ | ● | ● | ● | ● |
+| ADC | [adc](examples/adc/adc.c) | IIO, `/sys/bus/iio` | ● | ✓ | ✓ | ● | — | ● | ● |
+| Thermal | [thermal](examples/thermal/thermal.c) | `/sys/class/thermal` | ● | ✓ | ✓ | ● | ● | ● | ● |
+| CPU frequency | [cpufreq](examples/cpufreq/cpufreq.c) | `/sys/devices/system/cpu/cpufreq` | ● | ✓ | ● | ● | ● | ● | ● |
+| Watchdog | [watchdog](examples/watchdog/watchdog.c) | `/dev/watchdogN`, `/sys/class/watchdog` | ● | ✓ | ✓ | ● | ● | ● | ● |
+| Display | [kms](examples/display/kms.c) | DRM/KMS, `/dev/dri/cardN` | ● | ● | ✓ | ● | ● | ● | ● |
+| 3D GPU | [gles2](examples/gpu/gles2.c) | EGL + OpenGL ES 2.0 (Mesa) | ● Mali-450, Lima | ✓ Mali-450, Lima | ✓ Mali-G31, Panfrost | ● Mali-G52, Panfrost | ● Mali-400/450, Lima | ● Mali-450, Lima | ● Mali-T860, Panfrost |
+| 2D scale / rotate | [convert](examples/2d/convert.c) | V4L2 memory-to-memory | — | — | ✓ | ● | — | ● RGA | ● RGA |
+| Video decode | [decode](examples/video/decode.c) | V4L2 stateful decoder | ● | ✓ | ✓ | ● | stateless ¹ | stateless ¹ | stateless ¹ |
+| Video encode | [encode](examples/video/encode.c) | V4L2 stateful encoder | ● H.264 | ✓ H.264 | ✓ H.264, HEVC | ● H.264, HEVC | — | — | — |
 
 ¹ The Allwinner and Rockchip decoders are stateless (the program parses the
 stream and drives the kernel through the media Request API): decode with
@@ -59,16 +59,23 @@ video decoders ([H.264](amlogic/video/decoder/h264/README.md),
 
 ## Build
 
-On the board (Debian, Ubuntu and the other images all carry the compiler and
-the kernel's headers once `build-essential` is installed; the GPU example also
-needs `libegl-dev` and `libgles-dev`):
+On the board, with the compiler and headers installed:
+
+```sh
+sudo apt install build-essential libdrm-dev libegl-dev libgles-dev
+```
+
+(`libdrm-dev` for the display example's headers on Debian, the EGL and GLES
+packages for the GPU example; nothing else links a library.)
 
 ```sh
 make                          # every example
 make examples/gpio/gpio       # one
 ```
 
-From an x86 machine with a cross compiler:
+From an x86 machine with a cross compiler (every example but the GPU one,
+which needs the board's EGL and GLES libraries: `make CROSS=... gl` where the
+cross compiler has them):
 
 ```sh
 make CROSS=aarch64-linux-gnu-

@@ -44,8 +44,9 @@ int main(int argc, char **argv)
 	}
 
 	if (!strcmp(argv[1], "scan")) {
-		/* A read-byte probe: the common, safe choice for the 0x08-0x77 range.
-		 * (Some write-only devices answer only a quick-write.) */
+		/* A read-byte probe of 0x08-0x77, the usual choice. Probing can
+		 * disturb some devices (a read or a quick-write alike), so scan a bus
+		 * whose devices you know; some write-only devices answer neither. */
 		if (!(funcs & I2C_FUNC_SMBUS_READ_BYTE)) {
 			fprintf(stderr, "%s cannot do an SMBus read-byte\n", argv[2]);
 			return 1;

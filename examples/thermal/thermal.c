@@ -25,13 +25,15 @@ static int read_line(const char *path, char *buf, size_t n)
 	return ok ? 0 : -1;
 }
 
-static void zones(int trips)
+/* Print every zone; returns how many were read. */
+static int zones(int trips)
 {
 	DIR *d = opendir("/sys/class/thermal");
 	struct dirent *e;
+	int n = 0;
 	if (!d) {
 		perror("/sys/class/thermal");
-		return;
+		return 0;
 	}
 	while ((e = readdir(d))) {
 		if (strncmp(e->d_name, "thermal_zone", 12))
@@ -54,14 +56,19 @@ static void zones(int trips)
 			printf("  %s@%.0f", tt, atol(tv) / 1000.0);
 		}
 		printf("\n");
+		n++;
 	}
 	closedir(d);
+	return n;
 }
 
 int main(int argc, char **argv)
 {
 	int secs = argc > 1 ? atoi(argv[1]) : 0;
-	zones(1);
+	if (!zones(1)) {
+		fprintf(stderr, "no thermal zones\n");
+		return 1;
+	}
 	for (int i = 0; i < secs; i++) {
 		sleep(1);
 		zones(0);

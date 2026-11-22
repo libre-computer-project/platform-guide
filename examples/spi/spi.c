@@ -42,7 +42,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	mode = old_mode & ~(SPI_CPOL | SPI_CPHA);
-	if (ioctl(fd, SPI_IOC_WR_MODE32, &mode) < 0 || ioctl(fd, SPI_IOC_WR_BITS_PER_WORD, &bits) < 0) {
+	if (ioctl(fd, SPI_IOC_WR_MODE32, &mode) < 0) {  /* word size: per transfer, below */
 		perror("spidev setup");
 		return 1;
 	}

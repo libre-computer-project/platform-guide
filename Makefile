@@ -5,7 +5,9 @@
 # One example:                              make examples/gpio/gpio
 CROSS  ?=
 CC     := $(CROSS)gcc
-CFLAGS ?= -O2 -Wall -Wextra -Werror
+CFLAGS ?= -O2
+# kept even when CFLAGS comes from the environment
+WARN   := -Wall -Wextra -Werror
 
 # The examples that need nothing but libc and the kernel's uAPI headers
 PLAIN := gpio/gpio i2c/i2c spi/spi uart/uart pwm/pwm adc/adc thermal/thermal \
@@ -21,10 +23,10 @@ all: $(BINS) $(if $(CROSS),,$(GLBINS))
 gl: $(GLBINS)
 
 examples/gpu/gles2: examples/gpu/gles2.c
-	$(CC) $(CFLAGS) -o $@ $< -lEGL -lGLESv2
+	$(CC) $(CFLAGS) $(WARN) -o $@ $< -lEGL -lGLESv2
 
 examples/%: examples/%.c
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) $(CFLAGS) $(WARN) -o $@ $<
 
 clean:
 	rm -f $(BINS) $(GLBINS)

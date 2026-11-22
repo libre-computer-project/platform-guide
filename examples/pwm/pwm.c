@@ -103,7 +103,8 @@ int main(int argc, char **argv)
 		long period = get(f_period), duty = get(f_duty);
 		printf("pwmchip%s/pwm%s: period %ld ns, duty %ld ns (%.1f %%), enabled\n", argv[2], argv[3],
 		       period, duty, period > 0 ? 100.0 * duty / period : 0.0);
-		sleep(argc > 6 ? atoi(argv[6]) : 1);  /* a signal ends the sleep early */
+		int secs = argc > 6 ? atoi(argv[6]) : 1;
+		sleep(secs > 0 ? secs : 0);  /* a signal ends the sleep early */
 	}
 	put(f_enable, "0");
 	if (exported) {
@@ -111,7 +112,7 @@ int main(int argc, char **argv)
 		snprintf(u, sizeof(u), "%s/unexport", base);
 		put(u, argv[3]);
 		printf("disabled and unexported\n");
-	} else if (old_period > 0) {
+	} else if (old_period >= 0 && old_duty >= 0 && old_enable >= 0) {
 		char v[32];
 		put(f_duty, "0");  /* duty first to 0, as above, so the old period always fits */
 		snprintf(v, sizeof(v), "%ld", old_period);

@@ -16,7 +16,9 @@
  *       program says when it needs it.
  *   out: every decoded frame cropped to the visible picture, NV12 (or
  *       I420 where the decoder only offers planar output, as for MJPEG) --
- *       the same bytes as `ffmpeg -i in -f rawvideo -pix_fmt nv12 out`.
+ *       the same layout as `ffmpeg -i in -f rawvideo -pix_fmt nv12 out`
+ *       (for MJPEG `-pix_fmt yuvj420p`: JPEG is full range, and yuv420p
+ *       would rescale it), so the two can be compared directly.
  *
  * Without a device argument it finds the decoder that accepts the format.
  * (A decoder listing a format as parsed slices -- "H.264 Parsed Slice Data"
@@ -308,8 +310,14 @@ int main(int argc, char **argv)
 	FILE *in = fopen(argv[2], "rb"), *out = fopen(argv[3], "wb");
 	if (!in || !out)
 		die(!in ? argv[2] : argv[3]);
-	if (fr == IVF)
-		fseek(in, 32, SEEK_SET);  /* the IVF file header */
+	if (fr == IVF) {  /* the IVF file header: "DKIF", then its length at bytes 6-7 */
+		uint8_t h[8];
+		if (fread(h, 1, 8, in) != 8 || memcmp(h, "DKIF", 4)) {
+			fprintf(stderr, "%s is not an IVF file\n", argv[2]);
+			return 1;
+		}
+		fseek(in, h[6] | h[7] << 8, SEEK_SET);
+	}
 	if (fr == PICTURES) {  /* an elementary stream: read it whole, to cut at picture starts */
 		fseek(in, 0, SEEK_END);
 		long sz = ftell(in);
@@ -427,7 +435,8 @@ int main(int argc, char **argv)
 		if (p.revents & POLLPRI) {  /* an event: the stream's format is known */
 			struct v4l2_event ev;
 			while (xioctl(fd, VIDIOC_DQEVENT, &ev) == 0) {
-				if (ev.type != V4L2_EVENT_SOURCE_CHANGE)
+				if (ev.type != V4L2_EVENT_SOURCE_CHANGE ||
+				    !(ev.u.src_change.changes & V4L2_EVENT_SRC_CH_RESOLUTION))
 					continue;
 				if (cap_on) {  /* a resolution change mid-stream: the simple path */
 					fprintf(stderr, "resolution change mid-stream is not handled here\n");

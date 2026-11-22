@@ -119,17 +119,21 @@ int main(int argc, char **argv)
 	const char *dev = NULL, *ppm = NULL;
 	for (int a = 1; a < argc; a++) {
 		unsigned int w, h;
-		if (argv[a][0] == '/')
+		if (!strncmp(argv[a], "/dev/", 5))
 			dev = argv[a];
-		else if (sscanf(argv[a], "%ux%u", &w, &h) == 2) {
+		else if (strstr(argv[a], ".ppm"))
+			ppm = argv[a];
+		else if (sscanf(argv[a], "%ux%u", &w, &h) == 2 && w && h) {
 			if (sizes++ == 0)
 				iw = w, ih = h;
 			else
 				ow = w, oh = h;
-		} else if (strstr(argv[a], ".ppm"))
-			ppm = argv[a];
-		else
+		} else
 			rot = atoi(argv[a]);
+	}
+	if (rot % 90 || rot < 0 || rot >= 360) {
+		fprintf(stderr, "rotation: 0, 90, 180 or 270\n");
+		return 2;
 	}
 	char path[64] = "";
 	int fd = dev ? open(dev, O_RDWR | O_CLOEXEC) : find_engine(path, sizeof(path));
@@ -140,7 +144,10 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	struct v4l2_capability cap;
-	xioctl(fd, VIDIOC_QUERYCAP, &cap);
+	if (xioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
+		fprintf(stderr, "%s is not a V4L2 device\n", path);
+		return 1;
+	}
 	printf("%s: %s (%s)\n", path, cap.card, cap.driver);
 
 	/* The rotation first: a driver may reset the formats when it changes,

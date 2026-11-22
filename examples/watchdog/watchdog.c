@@ -9,7 +9,7 @@
  * Opening /dev/watchdogN starts the timer: if the program stopped petting
  * it without the magic close, the board would reset after the timeout.
  * So "pet" only runs on a watchdog it can hand back stopped: one that is not
- * running already, supports the magic close, and is not "nowayout"; it ends
+ * running already and is not "nowayout", with a timeout of 3 s or more; it ends
  * with the magic close ('V') on every way out, Ctrl-C included, and puts the
  * timeout back as it found it.
  *
@@ -23,18 +23,23 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t stop;
 static void on_signal(int sig) { (void)sig; stop = 1; }
 
-/* /sys/class/watchdog/<name>/<file>, first line, into buf ("" if absent). */
+/* The device's sysfs attribute, first line, into buf ("" if absent). Found
+ * by the device number, so any name for the node works. */
 static void sysfs(const char *dev, const char *file, char *buf, size_t n)
 {
 	char p[256];
-	const char *name = strrchr(dev, '/') ? strrchr(dev, '/') + 1 : dev;
-	snprintf(p, sizeof(p), "/sys/class/watchdog/%s/%s", name, file);
+	struct stat st;
 	buf[0] = 0;
+	if (stat(dev, &st) < 0 || !S_ISCHR(st.st_mode))
+		return;
+	snprintf(p, sizeof(p), "/sys/dev/char/%u:%u/%s", major(st.st_rdev), minor(st.st_rdev), file);
 	FILE *f = fopen(p, "r");
 	if (f) {
 		if (fgets(buf, n, f))
@@ -48,6 +53,14 @@ static int pet(const char *dev, int secs, int want_timeout)
 	char state[32], nowayout[8];
 	sysfs(dev, "state", state, sizeof(state));
 	sysfs(dev, "nowayout", nowayout, sizeof(nowayout));
+	if (!state[0] || !nowayout[0]) {  /* e.g. the legacy /dev/watchdog node */
+		fprintf(stderr, "%s: cannot read its state; use the /dev/watchdogN node\n", dev);
+		return 1;
+	}
+	if (secs < 0 || (want_timeout && want_timeout < 3)) {
+		fprintf(stderr, "seconds must be >= 0 and the timeout >= 3 s (it is petted once a second)\n");
+		return 2;
+	}
 	if (!strcmp(state, "active")) {
 		fprintf(stderr, "%s is already running (a service or the bootloader started it): not taking it over\n", dev);
 		return 1;
@@ -66,15 +79,19 @@ static int pet(const char *dev, int secs, int want_timeout)
 		perror(dev);
 		return 1;
 	}
+	/* (A driver without WDIOF_MAGICCLOSE stops on any close; the 'V' is harmless there.) */
 	struct watchdog_info info;
 	memset(&info, 0, sizeof(info));
-	if (ioctl(fd, WDIOC_GETSUPPORT, &info) < 0 || !(info.options & WDIOF_MAGICCLOSE))
-		fprintf(stderr, "warning: %s does not report the magic close; it may keep running\n", dev);
+	ioctl(fd, WDIOC_GETSUPPORT, &info);
 	int old = 0, timeout = 0;
 	ioctl(fd, WDIOC_GETTIMEOUT, &old);
 	if (want_timeout > 0 && ioctl(fd, WDIOC_SETTIMEOUT, &want_timeout) < 0)
 		perror("WDIOC_SETTIMEOUT");
 	ioctl(fd, WDIOC_GETTIMEOUT, &timeout);
+	if (timeout > 0 && timeout < 3) {  /* too short to pet once a second: stop at once */
+		fprintf(stderr, "timeout %d s is too short to pet safely\n", timeout);
+		secs = 0;
+	}
 	printf("%s (%s) started, timeout %d s; petting every second for %d s\n", dev, info.identity, timeout, secs);
 	for (int i = 0; i < secs && !stop; i++) {
 		ioctl(fd, WDIOC_KEEPALIVE, 0);

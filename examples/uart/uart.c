@@ -95,7 +95,7 @@ int main(int argc, char **argv)
 	}
 	buf[got] = 0;
 	printf("received %zu bytes%s%s\n", got, got ? ": " : "", buf);
-	tcsetattr(fd, TCSANOW, &saved);  /* the port's settings as we found them */
+	tcsetattr(fd, TCSADRAIN, &saved);  /* the port's settings as we found them, once sent */
 	ioctl(fd, TIOCNXCL);
 	close(fd);
 	return sent == len ? 0 : 1;

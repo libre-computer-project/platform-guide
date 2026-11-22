@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install compilers and headers
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu libegl-dev libgles-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential gcc-aarch64-linux-gnu libdrm-dev libegl-dev libgles-dev
       - name: Native build (every example, the GPU one included)
         run: make
       - name: Cross build for arm64

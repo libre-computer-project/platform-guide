@@ -131,6 +131,10 @@ int main(int argc, char **argv)
 	unsigned int w = atoi(argv[3]), h = atoi(argv[4]);
 	unsigned int fps = argc > 6 ? atoi(argv[6]) : 30;
 	int bitrate = argc > 7 ? atoi(argv[7]) : 4000000;
+	if (!w || !h || w % 2 || h % 2 || !fps || bitrate <= 0) {
+		fprintf(stderr, "width and height must be even and non-zero, fps and bitrate positive\n");
+		return 2;
+	}
 	FILE *in = fopen(argv[2], "rb"), *out = fopen(argv[5], "wb");
 	if (!in || !out)
 		die(!in ? argv[2] : argv[5]);
