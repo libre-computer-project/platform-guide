@@ -1,0 +1,167 @@
+# Examples
+
+One program per subsystem. Each takes its device as an argument (or finds it),
+prints what it did, and exits non-zero if it could not. Build them all with
+`make` at the top of the repository. Results below were measured on Solitude
+(AML-S905D3-CC) with the Libre Computer 6.18 kernel.
+
+## GPIO -- [gpio/gpio.c](gpio/gpio.c)
+
+```sh
+./gpio list                          # every chip and line, and who holds it
+./gpio get /dev/gpiochip0 <line>     # read a line
+./gpio set /dev/gpiochip0 <line> 1 5 # drive it high for five seconds
+./gpio blink /dev/gpiochip0 <line> 10
+```
+
+The GPIO character device, uAPI v2 (`GPIO_V2_GET_LINE_IOCTL`). A line is
+released, back to its default, when the program exits. Solitude: `gpiochip0`
+(85 lines, the main banks) and `gpiochip1` (15 lines, the always-on bank).
+
+## I2C -- [i2c/i2c.c](i2c/i2c.c)
+
+```sh
+./i2c scan /dev/i2c-0
+./i2c read  /dev/i2c-0 0x50 0x00
+./i2c write /dev/i2c-0 0x50 0x10 0xab
+```
+
+SMBus transfers through `i2c-dev`. An address a kernel driver holds is listed
+as `(driver)`. Solitude: `/dev/i2c-0` is the 40-pin header's bus.
+
+## SPI -- [spi/spi.c](spi/spi.c)
+
+```sh
+./spi /dev/spidev0.0 1000000            # four bytes, 1 MHz
+./spi /dev/spidev0.0 1000000 0x9f 0 0 0 # e.g. a flash chip's JEDEC ID
+```
+
+One full-duplex `SPI_IOC_MESSAGE`. With MOSI wired to MISO it reports a
+loopback. `spidev` appears once a device-tree overlay enables the header's SPI
+bus.
+
+## UART -- [uart/uart.c](uart/uart.c)
+
+```sh
+./uart /dev/ttyAML1 115200 "hello"
+```
+
+Raw 8N1 at the given baud, a line out, a second of listening. Solitude:
+loopback through a pseudo-terminal pair returned all 13 bytes sent. Amlogic
+ports are `/dev/ttyAMLn`; Allwinner and Rockchip ports are `/dev/ttySn`.
+
+## PWM -- [pwm/pwm.c](pwm/pwm.c)
+
+```sh
+./pwm list
+./pwm set 0 0 1000000 250000 5   # chip 0, channel 0: 1 kHz at 25 % for 5 s
+```
+
+The sysfs PWM interface: export, period, duty cycle, enable, then disable on
+exit. A channel a kernel driver uses cannot be exported. Solitude:
+`pwmchip0` channel 0 ran at 1 kHz, 25 %.
+
+## ADC -- [adc/adc.c](adc/adc.c)
+
+```sh
+./adc        # every IIO device
+./adc 0      # iio:device0
+```
+
+Every voltage channel, raw and in millivolts (raw × the channel's scale).
+Solitude: `meson-g12a-saradc`, 13 channels plus their averaged (`_mean`)
+readings.
+
+## Thermal -- [thermal/thermal.c](thermal/thermal.c)
+
+```sh
+./thermal 10    # every zone, then once a second for 10 s
+```
+
+Each zone's temperature and its trip points. Solitude: `cpu-thermal` (passive
+at 85 and 95 °C, critical at 110 °C) and `ddr-thermal`.
+
+## CPU frequency -- [cpufreq/cpufreq.c](cpufreq/cpufreq.c)
+
+```sh
+./cpufreq
+```
+
+Each frequency domain's cores, driver, governor, limits and operating points.
+
+## Watchdog -- [watchdog/watchdog.c](watchdog/watchdog.c)
+
+```sh
+./watchdog                            # list, read-only
+./watchdog pet /dev/watchdog0 10      # pet for 10 s, then stop it
+```
+
+Opening the device starts the timer; `pet` ends with the magic close, which
+stops it. If a service already holds the watchdog (systemd does on most
+images), use the listing only. Solitude: `Meson GXBB Watchdog`, 30 s timeout.
+
+## Display -- [display/kms.c](display/kms.c)
+
+```sh
+./kms 5     # colour bars for five seconds, then what was there before
+```
+
+DRM/KMS with raw ioctls: a connected connector (or one that cannot detect a
+monitor, such as composite video), its first mode, a dumb buffer, then the
+previous mode restored. It needs DRM master, so run it with no desktop on the
+card. Solitude: colour bars on the composite output, 720×576 interlaced.
+
+## 3D GPU -- [gpu/gles2.c](gpu/gles2.c)
+
+```sh
+./gles2 out.ppm
+```
+
+EGL on Mesa's surfaceless platform and an OpenGL ES 2.0 triangle in an
+offscreen framebuffer, read back and checked. No display needed. Solitude:
+`Mali-G31 MC1 (Panfrost)`, the triangle covering 32 % of the frame as drawn.
+
+## Video decode -- [video/decode.c](video/decode.c)
+
+```sh
+./decode h264  in.h264  out.yuv
+./decode hevc  in.hevc  out.yuv
+./decode vp9   in.ivf   out.yuv
+./decode mpeg2 in.m2v   out.yuv 1280x720
+./decode mpeg4 in.m4v   out.yuv 1280x720
+./decode mjpeg in.mjpeg out.yuv 1280x720
+```
+
+The V4L2 stateful decoder interface: the stream is cut into whole pictures,
+one per buffer; the decoder's size arrives in a source-change event (H.264,
+HEVC, VP9) or is given on the command line (MPEG-2, MPEG-4, MJPEG); the end of
+the stream is drained with `V4L2_DEC_CMD_STOP`. The output is every frame,
+cropped to the picture: NV12, or I420 for MJPEG. Solitude, 30-frame clips at
+320×240 and 1280×720, compared with FFmpeg's decode of the same file:
+
+| Codec | Frames | Against FFmpeg |
+|---|---|---|
+| H.264 | 30 / 30 | identical |
+| VP9 | 30 / 30 | identical |
+| HEVC | 30 / 30 | luma identical |
+| MPEG-2 | 30 / 30 | Y-PSNR ≥ 61.8 dB |
+| MPEG-4 Part 2 | 30 / 30 | Y-PSNR ≥ 63.5 dB |
+| MJPEG | 30 / 30 | Y-PSNR ≥ 69.0 dB |
+
+(MPEG-2, MPEG-4 and JPEG let decoders differ in the last bit of the inverse
+transform, so their output is compared by PSNR.)
+
+## Video encode -- [video/encode.c](video/encode.c)
+
+```sh
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -frames 30 -pix_fmt nv12 -f rawvideo in.nv12
+./encode h264 in.nv12 1280 720 out.h264 30 4000000
+./encode hevc in.nv12 1280 720 out.hevc 30 4000000
+```
+
+The V4L2 stateful encoder interface: the coded format first, then the raw
+format the encoder lists (NV12 in one plane or two), frames in, the stream out,
+drained with `V4L2_ENC_CMD_STOP`. Solitude, 1280×720, 30 frames, 4 Mbit/s:
+H.264 on the Amlogic encoder and HEVC on the Wave420L encoder, each 30 frames
+out, decoded back by FFmpeg at 40 dB (H.264) and 52 dB luma (HEVC) against the
+input.
