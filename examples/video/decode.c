@@ -241,6 +241,8 @@ static size_t next_jpeg(FILE *in, uint8_t *dst, size_t cap)
 		   FF is already copied, and it is handled on the next turn */
 		prev = -1;
 		while ((c = getc(in)) != EOF) {
+			if (prev == 0xff && c == 0xff)  /* fill bytes before a marker */
+				continue;
 			if (prev == 0xff && c != 0x00 && (c < 0xd0 || c > 0xd7)) {
 				m = c;
 				break;
@@ -565,24 +567,26 @@ int main(int argc, char **argv)
 				} else if (pl[0].bytesused) {
 					/* Y rows, then the chroma at half height -- interleaved CbCr
 					   (NV12) or Cb then Cr (I420) -- in one plane or several,
-					   written cropped to the visible size */
+					   written cropped to the visible size (an odd size rounds the
+					   chroma up, as FFmpeg does) */
 					unsigned int stride = cf.fmt.pix_mp.plane_fmt[0].bytesperline;
+					unsigned int ch = (crop.height + 1) / 2, cw = (crop.width + 1) / 2;
 					uint8_t *y = cbuf[vb.index].addr[0];
 					for (unsigned int row = 0; row < crop.height; row++)
 						fwrite(y + (size_t)(crop.top + row) * stride + crop.left, 1, crop.width, out);
 					if (!planar) {
 						uint8_t *uv = cap_planes > 1 ? cbuf[vb.index].addr[1] : y + (size_t)stride * height;
 						unsigned int uvs = cap_planes > 1 ? cf.fmt.pix_mp.plane_fmt[1].bytesperline : stride;
-						for (unsigned int row = 0; row < crop.height / 2; row++)
-							fwrite(uv + (size_t)(crop.top / 2 + row) * uvs + crop.left, 1, crop.width, out);
+						for (unsigned int row = 0; row < ch; row++)
+							fwrite(uv + (size_t)(crop.top / 2 + row) * uvs + crop.left, 1, cw * 2, out);
 					} else {
 						unsigned int cs = cap_planes > 1 ? cf.fmt.pix_mp.plane_fmt[1].bytesperline : stride / 2;
 						uint8_t *u = cap_planes > 1 ? cbuf[vb.index].addr[1] : y + (size_t)stride * height;
 						uint8_t *v = cap_planes > 2 ? cbuf[vb.index].addr[2] : u + (size_t)cs * height / 2;
 						for (int c = 0; c < 2; c++)
-							for (unsigned int row = 0; row < crop.height / 2; row++)
+							for (unsigned int row = 0; row < ch; row++)
 								fwrite((c ? v : u) + (size_t)(crop.top / 2 + row) * cs + crop.left / 2, 1,
-								       crop.width / 2, out);
+								       cw, out);
 					}
 					frames++;
 				}
@@ -593,8 +597,24 @@ int main(int argc, char **argv)
 				if (xioctl(fd, VIDIOC_QBUF, &vb) < 0)
 					die("QBUF capture");
 			}
-			if (errno == EPIPE)  /* drained: nothing more will come */
+			if (done)  /* left on the LAST buffer: errno is stale */
+				;
+			else if (errno == EPIPE)  /* drained: nothing more will come */
 				done = 1;
+			else if (errno != EAGAIN) {  /* EIO: the decoder hit a fatal error */
+				perror("DQBUF capture");
+				return 1;
+			}
+		}
+		/* POLLERR with nothing to dequeue once frames flow: the queue is in
+		   error (or stopped) and poll will keep returning at once -- give it
+		   the same 5 s as a silent decoder, then stop. */
+		if (cap_on && !done && (p.revents & POLLERR) && !(p.revents & (POLLIN | POLLPRI))) {
+			if (++err_waits > 50) {
+				fprintf(stderr, "decoder reported an error after %d frames\n", frames);
+				return 1;
+			}
+			usleep(100000);
 		}
 	}
 	printf("decoded %d frame(s) to %s (%s)%s\n", frames, argv[3], planar ? "I420" : "NV12",
