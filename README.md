@@ -37,6 +37,7 @@ driver family, not yet run on that SoC; — not available on that SoC.
 | Watchdog | [watchdog](examples/watchdog/watchdog.c) | `/dev/watchdogN`, `/sys/class/watchdog` | ● | ✓ | ● | ● | ● | ● |
 | Display | [kms](examples/display/kms.c) | DRM/KMS, `/dev/dri/cardN` | ● | ✓ | ● | ● | ● | ● |
 | 3D GPU | [gles2](examples/gpu/gles2.c) | EGL + OpenGL ES 2.0 (Mesa) | ● Mali-450, Lima | ✓ Mali-G31, Panfrost | ● Mali-G52, Panfrost | ● Mali-400/450, Lima | ● Mali-450, Lima | ● Mali-T860, Panfrost |
+| 2D scale / rotate | [convert](examples/2d/convert.c) | V4L2 memory-to-memory | ● | ✓ | ● | — | ● RGA | ● RGA |
 | Video decode | [decode](examples/video/decode.c) | V4L2 stateful decoder | ● | ✓ | ● | stateless ¹ | stateless ¹ | stateless ¹ |
 | Video encode | [encode](examples/video/encode.c) | V4L2 stateful encoder | ● H.264 | ✓ H.264, HEVC | ● H.264, HEVC | — | — | — |
 

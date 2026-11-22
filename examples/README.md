@@ -121,6 +121,20 @@ EGL on Mesa's surfaceless platform and an OpenGL ES 2.0 triangle in an
 offscreen framebuffer, read back and checked. No display needed. Solitude:
 `Mali-G31 MC1 (Panfrost)`, the triangle covering 32 % of the frame as drawn.
 
+## 2D scale and rotate -- [2d/convert.c](2d/convert.c)
+
+```sh
+./convert 640x480 1280x720        # scale
+./convert 640x480 1280x720 90     # scale and rotate
+```
+
+A V4L2 memory-to-memory converter: four coloured quadrants drawn in memory
+go in, the scaled (and rotated) image comes out, and each quadrant is checked
+where it must land. V4L2 does not fix the direction of `V4L2_CID_ROTATE`, so
+a quarter turn is checked both ways and the direction reported. Solitude: the
+2D engine (`meson-ge2d`) scaled 640×480 to 1280×720 at 0, 90, 180 and 270
+degrees, every quadrant in place; its quarter turns are counter-clockwise.
+
 ## Video decode -- [video/decode.c](video/decode.c)
 
 ```sh

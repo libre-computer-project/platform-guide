@@ -9,7 +9,8 @@ CFLAGS ?= -O2 -Wall -Wextra -Werror
 
 # The examples that need nothing but libc and the kernel's uAPI headers
 PLAIN := gpio/gpio i2c/i2c spi/spi uart/uart pwm/pwm adc/adc thermal/thermal \
-         cpufreq/cpufreq watchdog/watchdog display/kms video/decode video/encode
+         cpufreq/cpufreq watchdog/watchdog display/kms video/decode video/encode \
+         2d/convert
 # The ones that link a library
 GL    := gpu/gles2
 
