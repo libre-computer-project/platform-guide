@@ -48,7 +48,8 @@ GStreamer's `v4l2slh264dec`, `v4l2slh265dec`, `v4l2slvp9dec` or
 
 Deeper references for the Amlogic blocks: [2D](amlogic/graphics/2d/README.md),
 [3D on Mali-450](amlogic/graphics/3d/mali-450/README.md),
-[3D on Mali Bifrost](amlogic/graphics/3d/mali-bifrost/README.md), and the
+[3D on Mali Bifrost](amlogic/graphics/3d/mali-bifrost/README.md),
+[audio](amlogic/audio/README.md), and the
 video decoders ([H.264](amlogic/video/decoder/h264/README.md),
 [VP9](amlogic/video/decoder/vp9/README.md),
 [MPEG-1/2](amlogic/video/decoder/mpeg12/README.md),
