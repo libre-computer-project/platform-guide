@@ -38,6 +38,11 @@ we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
 | Channels | Format | Rate | Period | Buffer |
 |----------|--------|------|--------|--------|
 | 32 | S32_LE | 192 kHz | 1024 frames | 4 periods |
+| 8 | S32_LE | 48 kHz | 16 frames | 3 periods (1) |
+
+(1) Tested with the audio interrupts on a CPU of their own, the
+Ethernet interrupt on another, and a client that reads the hardware
+position before each write.
 
 No A311D configuration has been tested on it yet. Everything else is best effort, including every
 configuration on other kernels: a kernel without real-time preemption can
