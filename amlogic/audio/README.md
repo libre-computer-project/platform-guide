@@ -44,7 +44,7 @@ we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
 on CPU 3, and a client that reads the hardware position before each
 write.
 
-This covers a die below 80 °C; above that, see
+This covers a die below 80 °C; at 80 °C and above, see
 [Thermal behaviour](#thermal-behaviour). No A311D configuration has
 been tested on it yet. Everything else is best effort, including every
 configuration on other kernels: a kernel without real-time preemption can
