@@ -28,13 +28,24 @@ layout come from the board's device tree or a
 [libretech-wiring-tool](https://github.com/libre-computer-project/libretech-wiring-tool)
 overlay.
 
+## Kernel
+
+Uninterrupted audio (no xruns, bit-exact, bounded latency) is supported
+only on the real-time kernel series, package
+`linux-image-lc-rt-rolling-lts-arm64`, and only for the configurations
+we have tested on it. Everything else is best effort, including every
+configuration on other kernels: a kernel without real-time preemption can
+delay the audio interrupt for several milliseconds, for example while it
+writes a line to the serial console, and a short buffer can then run dry.
+Audio driver defects are fixed on every kernel.
+
 ## Thermal behaviour
 
 DRAM needs more frequent refresh as it gets hotter. The board keeps refresh
 in step with the memory's temperature, and that takes priority over audio:
 
 - **Die below 80 °C:** refresh is raised for the duration of a stream, so
-  playback and capture run without interruption.
+  refresh does not interrupt playback or capture.
 - **Die at 80 °C and above:** while a stream plays, the board reads the
   DRAM's own temperature once a second. With little other memory traffic,
   playback stays bit-exact through nearly all readings. With heavy
@@ -42,6 +53,6 @@ in step with the memory's temperature, and that takes priority over audio:
   milliseconds into the playing stream. A reading can also shift the stream
   by up to two frames, which is heard as a single click.
 
-To keep playback uninterrupted on a board that runs hot under memory load, keep its die below
+To keep refresh from interrupting playback on a board that runs hot under memory load, keep its die below
 80 °C, for example with a heatsink. The die temperature can be read from
 `/sys/class/thermal` (see the [thermal example](../../examples/thermal/thermal.c)).
