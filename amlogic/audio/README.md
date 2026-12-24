@@ -44,7 +44,9 @@ we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
 on CPU 3, and a client that reads the hardware position before each
 write.
 
-No A311D configuration has been tested on it yet. Everything else is best effort, including every
+This covers a die below 80 °C; above that, see
+[Thermal behaviour](#thermal-behaviour). No A311D configuration has
+been tested on it yet. Everything else is best effort, including every
 configuration on other kernels: a kernel without real-time preemption can
 delay the audio interrupt for several milliseconds, for example while it
 writes a line to the serial console, and a short buffer can then run dry.
