@@ -37,12 +37,15 @@ we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
 
 | Channels | Format | Rate | Period | Buffer |
 |----------|--------|------|--------|--------|
-| 32 | S32_LE | 192 kHz | 1024 frames | 4 periods |
+| 32 | S32_LE | 192 kHz | 1024 frames | 4 periods (2) |
 | 8 | S32_LE | 48 kHz | 16 frames | 3 periods (1) |
 
 (1) Tested with the audio interrupts on CPU 1, the Ethernet interrupt
 on CPU 3, and a client that reads the hardware position before each
-write.
+write, with the CPU clock held at 1.2 GHz under a CPU, memory,
+context-switch, timer and socket stress load.
+
+(2) Playback with 4 periods, capture with 5.
 
 This covers a die below 80 °C; at 80 °C and above, see
 [Thermal behaviour](#thermal-behaviour). No A311D configuration has
