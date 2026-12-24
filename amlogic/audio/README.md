@@ -20,7 +20,7 @@ board, with playback and capture PCMs.
 | Channels | up to 32 (4 lanes × 8 slots) |
 | Sample format | S32_LE |
 | Sample rate | up to 192 kHz |
-| Data path | bit-exact, checked sample by sample through a TDM loopback on Alta and Solitude |
+| Data path | bit-exact, checked sample by sample through a TDM loopback on Alta and Solitude (sample correctness; for uninterrupted streaming see [Kernel](#kernel)) |
 
 The interfaces use the standard ALSA PCM API (`snd_pcm_open`,
 `snd_pcm_hw_params`, `snd_pcm_writei` / `snd_pcm_readi`). Lane and slot
@@ -33,7 +33,14 @@ overlay.
 Uninterrupted audio (no xruns, bit-exact, bounded latency) is supported
 only on the real-time kernel series, package
 `linux-image-lc-rt-rolling-lts-arm64`, and only for the configurations
-we have tested on it. Everything else is best effort, including every
+we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
+
+| Channels | Format | Rate | Period | Buffer |
+|----------|--------|------|--------|--------|
+| 32 | S32_LE | 192 kHz | 1024 frames | 4 periods |
+| 8 | S32_LE | 48 kHz | 16 frames | 3 periods |
+
+No A311D configuration has been tested on it yet. Everything else is best effort, including every
 configuration on other kernels: a kernel without real-time preemption can
 delay the audio interrupt for several milliseconds, for example while it
 writes a line to the serial console, and a short buffer can then run dry.
@@ -45,7 +52,7 @@ DRAM needs more frequent refresh as it gets hotter. The board keeps refresh
 in step with the memory's temperature, and that takes priority over audio:
 
 - **Die below 80 °C:** refresh is raised for the duration of a stream, so
-  refresh does not interrupt playback or capture.
+  DRAM refresh itself does not interrupt playback or capture.
 - **Die at 80 °C and above:** while a stream plays, the board reads the
   DRAM's own temperature once a second. With little other memory traffic,
   playback stays bit-exact through nearly all readings. With heavy
