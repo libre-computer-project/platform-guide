@@ -50,11 +50,18 @@ context-switch, timer and socket stress load.
 tested with the CPU clock held at 1.2 GHz and the Ethernet interrupt on
 CPU 3.
 
-(3) Playback and capture with 4 periods, playing through the card's first
-playback device (device 0), which has the largest hardware FIFO, with the
-client on a Cortex-A73 core. It needs board firmware from 2026-12-24 or
-later. The other playback devices are not covered at this rate and channel
-count: device 1 showed a rare discontinuity, about once in 20 minutes.
+(3) Playback and capture with 4 periods, with the client on a Cortex-A73
+core. The board firmware needed depends on the playback device:
+
+| Playback device | Board firmware |
+|-----------------|----------------|
+| device 0, the largest hardware FIFO | from 2026-12-24 or later |
+| device 1 | U-Boot `2026.07-03691` or later |
+| any other | not tested at this rate and channel count |
+
+U-Boot prints its version on the serial console when the board starts. With
+earlier firmware, device 1 has a rare discontinuity, about once in 20
+minutes.
 
 This covers a die below 80 °C; at 80 °C and above, see
 [Thermal behaviour](#thermal-behaviour). Everything else is best effort,
