@@ -33,24 +33,32 @@ overlay.
 Uninterrupted audio (no xruns, bit-exact, bounded latency) is supported
 only on the real-time kernel series, package
 `linux-image-lc-rt-rolling-lts-arm64`, and only for the configurations
-we have tested on it. Tested so far, on AML-S905D3-CC (Solitude):
+we have tested on it. Tested so far:
 
-| Channels | Format | Rate | Period | Buffer |
-|----------|--------|------|--------|--------|
-| 32 | S32_LE | 192 kHz | 1024 frames | 4 periods (2) |
-| 8 | S32_LE | 48 kHz | 16 frames | 3 periods (1) |
+| Board | Channels | Format | Rate | Period | Buffer |
+|-------|----------|--------|------|--------|--------|
+| AML-S905D3-CC (Solitude) | 32 | S32_LE | 192 kHz | 1024 frames | 4 periods (2) |
+| AML-S905D3-CC (Solitude) | 8 | S32_LE | 48 kHz | 16 frames | 3 periods (1) |
+| AML-A311D-CC (Alta) | 32 | S32_LE | 192 kHz | 1024 frames | 4 periods (3) |
 
 (1) Tested with the audio interrupts on CPU 1, the Ethernet interrupt
 on CPU 3, and a client that reads the hardware position before each
 write, with the CPU clock held at 1.2 GHz under a CPU, memory,
 context-switch, timer and socket stress load.
 
-(2) Playback with 4 periods, capture with 5.
+(2) Playback with 4 periods, and capture with 5. Capture with 4 was
+tested with the CPU clock held at 1.2 GHz and the Ethernet interrupt on
+CPU 3.
+
+(3) Playback and capture with 4 periods, playing through the card's first
+playback device (device 0), which has the largest hardware FIFO, with the
+client on a Cortex-A73 core. It needs board firmware from 2026-12-24 or
+later. The other playback devices are not covered at this rate and channel
+count: device 1 showed a rare discontinuity, about once in 20 minutes.
 
 This covers a die below 80 °C; at 80 °C and above, see
-[Thermal behaviour](#thermal-behaviour). No A311D configuration has
-been tested on it yet. Everything else is best effort, including every
-configuration on other kernels: a kernel without real-time preemption can
+[Thermal behaviour](#thermal-behaviour). Everything else is best effort,
+including every configuration on other kernels: a kernel without real-time preemption can
 delay the audio interrupt for several milliseconds, for example while it
 writes a line to the serial console, and a short buffer can then run dry.
 Audio driver defects are fixed on every kernel.
