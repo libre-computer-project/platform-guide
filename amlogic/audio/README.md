@@ -33,9 +33,9 @@ overlay.
 Uninterrupted audio (no xruns, bit-exact, bounded latency) is supported
 only on the real-time kernel series, package
 `linux-image-lc-rt-rolling-lts-arm64`, and only for the configurations
-we have tested on it. The tests below ran on builds `7.4.0-02521` to
-`7.4.0-02600` of that series; later builds have not been tested yet
-(`uname -r` shows the build). Tested so far:
+we have tested on it. Every configuration below passed on build
+`7.4.0-02880` of that series, in three runs of 20 minutes each with no
+xruns and no wrong samples (`uname -r` shows the build). Tested so far:
 
 | Board | Channels | Format | Rate | Period | Buffer |
 |-------|----------|--------|------|--------|--------|
@@ -48,10 +48,12 @@ on CPU 3, and a client that reads the hardware position before each
 write, with the CPU clock held at 1.2 GHz under a CPU, memory,
 context-switch, timer and socket stress load.
 
-(2) Playback with 4 periods, and capture with 5. Capture with 4 was
-tested with the CPU clock held at 1.2 GHz and the Ethernet interrupt on
-CPU 3. Use U-Boot `2026.07-03640` or later: older firmware can stall memory
-long enough to disturb a stream at this rate and channel count.
+(2) Playback and capture with 4 periods, with no CPU clock or interrupt
+settings. The same stream was also tested with a different client program,
+last on build `7.4.0-02521`, with the CPU clock held at 1.2 GHz and the
+Ethernet interrupt on CPU 3. Use U-Boot `2026.07-03640` or later: older
+firmware can stall memory long enough to disturb a stream at this rate and
+channel count.
 
 (3) Playback and capture with 4 periods, with the client on a Cortex-A73
 core. The board firmware needed depends on the playback device:
